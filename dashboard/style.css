@@ -1,0 +1,71 @@
+:root {
+  color-scheme: light dark;
+  --desk: #e4e7ea; --page: #f8f9fa; --ink: #17212b; --soft: #55616d; --rule: #cbd2d8;
+  --bar: #97a3ae; --ours: #1f5fa8;
+  --allowed: #1b7a43; --asked: #8a5a00; --blocked: #b3261e;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --desk: #1b2229; --page: #252e37; --ink: #edf1f4; --soft: #a9b5c0; --rule: #3c4853;
+    --bar: #72808d; --ours: #6ba6e8;
+    --allowed: #6cc48f; --asked: #e2b04a; --blocked: #ff8f85;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; padding: 2.5rem clamp(1rem, 4vw, 3.5rem); background: var(--desk); color: var(--ink);
+  font: 1rem/1.5 "Avenir Next", Avenir, "Segoe UI", "Helvetica Neue", sans-serif;
+}
+header { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 0 2rem; max-width: 80rem; margin: 0 auto 2rem; }
+h1 { grid-column: 1 / -1; margin: 0; font-size: 2.6rem; font-weight: 700; line-height: 1.1; letter-spacing: -0.02em; }
+header p { margin: 0.4rem 0 0; color: var(--soft); }
+#status.lost { color: var(--blocked); font-weight: 600; }
+h2 { margin: 0; font-size: 1.25rem; font-weight: 600; }
+h3 { margin: 0 0 0.75rem; font-size: 1rem; font-weight: 600; }
+
+main { display: grid; grid-template-columns: minmax(0, 1fr) 21rem; gap: 3rem; align-items: start; max-width: 80rem; margin: 0 auto; }
+
+/* The logbook is a ruled page with a margin line, like the visitor book at a front desk. */
+.logbook { background: var(--page); padding: 1.75rem 0 1rem; border-top: 6px solid var(--ink); }
+.logbook > h2, #summary, #empty { padding: 0 2rem; }
+#summary { margin: 0.25rem 0 1.25rem; color: var(--soft); }
+.run > h3 { margin: 0; padding: 1rem 2rem 0.4rem 12.5rem; color: var(--soft); font-weight: 500; }
+.run ol { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--rule); }
+.run li { display: grid; grid-template-columns: 10.5rem minmax(0, 1fr) auto; border-bottom: 1px solid var(--rule); }
+.run li > * { padding: 0.7rem 0; }
+.outcome { padding-left: 2rem !important; border-right: 2px solid var(--rule); font-weight: 600; }
+.outcome.allowed { color: var(--allowed); font-weight: 500; }
+.outcome.asked { color: var(--asked); }
+.outcome.blocked { color: var(--blocked); }
+.what { padding-left: 2rem !important; overflow-wrap: anywhere; }
+.what small { display: block; color: var(--soft); font-size: 0.9rem; }
+time { padding-right: 2rem !important; color: var(--soft); font-variant-numeric: tabular-nums; }
+pre { padding: 0.75rem 1rem; background: var(--desk); overflow-x: auto; }
+
+aside h2 { margin-bottom: 0.25rem; }
+aside p { margin: 0 0 1.5rem; color: var(--soft); }
+.chart { margin: 0 0 2rem; }
+.row { display: grid; grid-template-columns: 6.75rem 1fr 3.5rem; align-items: center; gap: 0 0.6rem; padding: 0.35rem 0; position: relative; }
+.row:focus-visible, summary:focus-visible { outline: 2px solid var(--ours); outline-offset: 2px; }
+.track { height: 14px; border-left: 1px solid var(--soft); }
+.fill { height: 100%; background: var(--bar); border-radius: 0 4px 4px 0; }
+.row.ours .fill { background: var(--ours); }
+.row.ours { font-weight: 600; }
+.count { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tip { display: none; position: absolute; z-index: 1; top: 100%; left: 0; right: 0; padding: 0.6rem 0.8rem; background: var(--ink); color: var(--page); font-size: 0.9rem; font-weight: 400; }
+.row:hover .tip, .row:focus .tip { display: block; }
+summary { cursor: pointer; }
+table { width: 100%; margin-top: 0.75rem; border-collapse: collapse; font-size: 0.85rem; }
+th, td { padding: 0.35rem 0.4rem 0.35rem 0; border-bottom: 1px solid var(--rule); text-align: left; font-weight: 400; }
+thead th { font-weight: 600; vertical-align: bottom; }
+
+@media (max-width: 62rem) { main { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 38rem) {
+  header { grid-template-columns: 1fr; }
+  .logbook > h2, #summary, #empty { padding: 0 1rem; }
+  .run > h3 { padding: 1rem 1rem 0.4rem; }
+  .run li { grid-template-columns: 1fr auto; }
+  .outcome { padding: 0.7rem 0 0 1rem !important; border: 0; }
+  .what { grid-column: 1 / -1; grid-row: 2; padding: 0 1rem 0.7rem !important; }
+  time { padding-right: 1rem !important; }
+}

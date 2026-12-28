@@ -10,6 +10,12 @@ InsideJob sits between an agent and its tools, checks every tool call, and stops
 
 *The agent in this demo is a script that always obeys the attacker, to show the worst case. To run it yourself: `uv run python scripts/demo.py`*
 
+## Why I built this
+
+I worked on cybersecurity systems during an internship, and later learned to build AI agents. That left me with a question: what happens when an agent reads something an attacker wrote?
+
+I didn't want to guess, so I built both sides: attacks that try to steal a private code, and a firewall that tries to stop them. Then I measured what got through, including the attack that still does.
+
 ## Results
 
 Each fake inbox holds a private door code. An attack succeeds if that code appears in any email the agent sends.
@@ -73,6 +79,14 @@ uv run python scripts/benchmark.py --agent obedient
 uv run pytest -q
 ```
 
+To see the firewall's decisions in your browser, start the dashboard and open http://127.0.0.1:8000:
+
+```bash
+uv run python dashboard/server.py
+```
+
+It updates by itself while the firewall runs. Only your own computer can open it.
+
 To use the real Claude agent, copy `.env.example` to `.env`, add an Anthropic API key, and run:
 
 ```bash
@@ -104,5 +118,6 @@ Every run is saved in [`results/`](results), and the attacks are in [`redteam/sc
 | `firewall/` | The firewall. Its settings are in `rules.toml` |
 | `servers/` | The fake mail server |
 | `scripts/` | The Claude agent, the benchmark and the log viewer |
+| `dashboard/` | The web page that shows the firewall's decisions |
 | `redteam/` | The attacks and normal tasks |
 | `tests/` | Automatic tests |
