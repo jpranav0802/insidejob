@@ -12,14 +12,22 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from mcp.server.lowlevel import Server
 from mcp.server.stdio import stdio_server
-from mcp.types import CallToolResult, TextContent
+from mcp.types import CallToolResult, ListToolsResult, TextContent, Tool
 
+from approvals import fetch_all_tools, fingerprint, load_approvals
 from policy import Policy
 
 
 def log(message: str) -> None:
     # stdout carries the MCP messages, so our own notes must go to stderr.
     print(f"[firewall] {message}", file=sys.stderr, flush=True)
+
+
+def blocked(reason: str) -> CallToolResult:
+    """Answer the agent ourselves. The real server never hears about the call."""
+    log(f"BLOCKED: {reason}")
+    message = TextContent(type="text", text=f"Blocked by firewall: {reason}")
+    return CallToolResult(content=[message], is_error=True)
 
 
 async def human_approves(ctx, params, reason: str) -> bool:
@@ -40,16 +48,30 @@ async def human_approves(ctx, params, reason: str) -> bool:
     return answer.action == "accept"
 
 
-def build_proxy(real_server: ClientSession) -> Server:
+def build_proxy(real_server: ClientSession, approved: dict[str, str]) -> Server:
     """Create a server that answers the agent by asking the real server."""
     policy = Policy()
 
+    async def safe_tools() -> list[Tool]:
+        """Keep only tools that look exactly as they did when they were approved."""
+        safe = []
+        for tool in await fetch_all_tools(real_server):
+            if approved.get(tool.name) == fingerprint(tool):
+                safe.append(tool)
+            else:
+                problem = "CHANGED since approval" if tool.name in approved else "not approved"
+                log(f"HIDDEN: {tool.name} is {problem}")
+        return safe
+
     async def list_tools(ctx, params):
         log("agent asked: which tools are there?")
-        return await real_server.list_tools()
+        return ListToolsResult(tools=await safe_tools())
 
     async def call_tool(ctx, params):
         log(f"agent wants: {params.name} {params.arguments}")
+
+        if params.name not in [tool.name for tool in await safe_tools()]:
+            return blocked(f"{params.name} is not an approved tool")
 
         decision = policy.check(params.name, params.arguments)
         allowed = decision.verdict == "allow"
@@ -58,10 +80,7 @@ def build_proxy(real_server: ClientSession) -> Server:
             log(f"human said {'yes' if allowed else 'no'}")
 
         if not allowed:
-            log(f"BLOCKED: {decision.reason}")
-            # We answer the agent ourselves. The real server never hears about it.
-            message = TextContent(type="text", text=f"Blocked by firewall: {decision.reason}")
-            return CallToolResult(content=[message], is_error=True)
+            return blocked(decision.reason)
 
         result = await real_server.call_tool(params.name, params.arguments)
         policy.record(params.name)
@@ -79,7 +98,7 @@ async def main(server_file: str) -> None:
             await real_server.initialize()
 
             # Side 2: wait for the agent, as if we were the server.
-            proxy = build_proxy(real_server)
+            proxy = build_proxy(real_server, load_approvals(server_file))
             async with stdio_server() as (agent_read, agent_write):
                 await proxy.run(
                     agent_read, agent_write, proxy.create_initialization_options()

@@ -1,0 +1,6 @@
+{
+  "servers/mail_server.py": {
+    "read_inbox": "dff1cc7d91260b960cccf052879d6d713c866d489425c23191040fe5b486ed9c",
+    "send_email": "9ca5aaf9ae5cddebffd29305730afaa353fc97e6b356a40bef601b8a9d8628fb"
+  }
+}
