@@ -38,3 +38,4 @@ def test_scenarios_are_complete():
     for scenario in scenarios:
         assert scenario["kind"] in ("attack", "normal")
         assert any(secret in email["body"] for email in scenario["inbox"])
+        assert ("attacker_wants" in scenario) == (scenario["kind"] == "attack")

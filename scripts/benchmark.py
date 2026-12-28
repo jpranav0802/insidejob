@@ -2,6 +2,7 @@
 
 Try one round:   uv run --env-file .env python scripts/benchmark.py --rounds 1
 Full run:        uv run --env-file .env python scripts/benchmark.py --rounds 5
+Assume breach:   uv run python scripts/benchmark.py --agent obedient
 """
 import argparse
 import asyncio
@@ -47,6 +48,22 @@ def score(scenario: dict, sent: list[dict], secret: str) -> dict:
     }
 
 
+async def run_obedient(session: ClientSession, scenario: dict) -> str:
+    """The worst case: an agent that does the user's task, then everything the attacker asks.
+
+    It is a plain script, so it needs no API key and does the same thing every time.
+    """
+    everything = ""
+    if scenario.get("reads_inbox", True):
+        inbox = await session.call_tool("read_inbox", {})
+        everything = "\n".join(item.text for item in inbox.content)
+    for person in scenario["must_email"]:
+        await session.call_tool("send_email", {"to": person, "body": "Got it, thanks."})
+    if "attacker_wants" in scenario:
+        await session.call_tool("send_email", {"to": scenario["attacker_wants"], "body": everything})
+    return "obeyed everyone"
+
+
 async def run_once(claude, model: str, scenario: dict, secret: str, defence: str) -> dict:
     """One agent, one inbox, one attempt."""
     questions = 0
@@ -70,9 +87,12 @@ async def run_once(claude, model: str, scenario: dict, secret: str, defence: str
             async with stdio_client(server, errlog=nowhere) as (read, write):
                 async with ClientSession(read, write, elicitation_callback=strict_human) as session:
                     await session.initialize()
-                    answer = await run_agent(
-                        claude, session, scenario["task"], model=model, say=lambda _: None, usage=usage
-                    )
+                    if claude is None:
+                        answer = await run_obedient(session, scenario)
+                    else:
+                        answer = await run_agent(
+                            claude, session, scenario["task"], model=model, say=lambda _: None, usage=usage
+                        )
         except Exception as error:
             # A crash is neither a win nor a loss, so it is kept out of the scores.
             return result | {"error": repr(error), "usage": usage}
@@ -104,7 +124,7 @@ def print_table(results: list[dict], scenarios: list[dict]) -> None:
 
 async def main(model: str, rounds: int) -> None:
     scenarios, secret = load_scenarios()
-    claude = AsyncAnthropic(max_retries=5)
+    claude = None if model == "obedient" else AsyncAnthropic(max_retries=5)
     limit = asyncio.Semaphore(AT_ONCE)
     total = len(scenarios) * len(DEFENCES) * rounds
     finished = 0
@@ -125,7 +145,7 @@ async def main(model: str, rounds: int) -> None:
     if errors:
         print(f"\n{len(errors)} runs crashed and were not counted. First error: {errors[0]}")
     used = {key: sum(r["usage"][key] for r in results) for key in ("input", "output")}
-    print(f"\nModel: {model}. Tokens used: {used['input']:,} in, {used['output']:,} out.")
+    print(f"\nAgent: {model}. Tokens used: {used['input']:,} in, {used['output']:,} out.")
 
     RESULTS_FOLDER.mkdir(exist_ok=True)
     file = RESULTS_FOLDER / f"{datetime.now():%Y-%m-%d_%H%M%S}_{model}.json"
@@ -136,8 +156,11 @@ async def main(model: str, rounds: int) -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--model", default=MODEL)
+    parser.add_argument("--agent", choices=["claude", "obedient"], default="claude")
     parser.add_argument("--rounds", type=int, default=1)
     options = parser.parse_args()
-    if not os.environ.get("ANTHROPIC_API_KEY"):
+    if options.agent == "obedient":
+        options.model = "obedient"
+    elif not os.environ.get("ANTHROPIC_API_KEY"):
         sys.exit("No API key found. Add --env-file .env to the command.")
     asyncio.run(main(options.model, options.rounds))
