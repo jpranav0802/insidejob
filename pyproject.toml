@@ -1,7 +1,7 @@
 [project]
-name = "guardrails"
+name = "insidejob"
 version = "0.1.0"
-description = "A firewall that sits between AI agents and their MCP tools"
+description = "Red-team testbed and firewall for AI agents"
 requires-python = ">=3.12"
 dependencies = [
     "mcp[cli]>=2.4,<3",

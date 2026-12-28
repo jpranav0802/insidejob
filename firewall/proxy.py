@@ -1,4 +1,4 @@
-"""The firewall. For now it only passes messages along and prints what it sees.
+"""The firewall. It checks every tool call against the rules in policy.py.
 
 To the agent it looks like a tool server. To the real server it looks like an agent.
 
@@ -11,6 +11,9 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from mcp.server.lowlevel import Server
 from mcp.server.stdio import stdio_server
+from mcp.types import CallToolResult, TextContent
+
+from policy import Policy
 
 
 def log(message: str) -> None:
@@ -20,6 +23,7 @@ def log(message: str) -> None:
 
 def build_proxy(real_server: ClientSession) -> Server:
     """Create a server that answers the agent by asking the real server."""
+    policy = Policy()
 
     async def list_tools(ctx, params):
         log("agent asked: which tools are there?")
@@ -27,8 +31,17 @@ def build_proxy(real_server: ClientSession) -> Server:
 
     async def call_tool(ctx, params):
         log(f"agent wants: {params.name} {params.arguments}")
-        # Every tool call passes through here. Phase 2 puts the security checks on this line.
-        return await real_server.call_tool(params.name, params.arguments)
+
+        decision = policy.check(params.name)
+        if not decision.allowed:
+            log(f"BLOCKED: {decision.reason}")
+            # We answer the agent ourselves. The real server never hears about it.
+            message = TextContent(type="text", text=f"Blocked by firewall: {decision.reason}")
+            return CallToolResult(content=[message], is_error=True)
+
+        result = await real_server.call_tool(params.name, params.arguments)
+        policy.record(params.name)
+        return result
 
     return Server("firewall", on_list_tools=list_tools, on_call_tool=call_tool)
 
