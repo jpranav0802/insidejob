@@ -1,0 +1,55 @@
+"""The firewall. For now it only passes messages along and prints what it sees.
+
+To the agent it looks like a tool server. To the real server it looks like an agent.
+
+Run it with the real server's file:  python firewall/proxy.py servers/mail_server.py
+"""
+import asyncio
+import sys
+
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
+from mcp.server.lowlevel import Server
+from mcp.server.stdio import stdio_server
+
+
+def log(message: str) -> None:
+    # stdout carries the MCP messages, so our own notes must go to stderr.
+    print(f"[firewall] {message}", file=sys.stderr, flush=True)
+
+
+def build_proxy(real_server: ClientSession) -> Server:
+    """Create a server that answers the agent by asking the real server."""
+
+    async def list_tools(ctx, params):
+        log("agent asked: which tools are there?")
+        return await real_server.list_tools()
+
+    async def call_tool(ctx, params):
+        log(f"agent wants: {params.name} {params.arguments}")
+        # Every tool call passes through here. Phase 2 puts the security checks on this line.
+        return await real_server.call_tool(params.name, params.arguments)
+
+    return Server("firewall", on_list_tools=list_tools, on_call_tool=call_tool)
+
+
+async def main(server_file: str) -> None:
+    command = StdioServerParameters(command=sys.executable, args=[server_file])
+
+    # Side 1: connect to the real server, as if we were the agent.
+    async with stdio_client(command) as (read, write):
+        async with ClientSession(read, write) as real_server:
+            await real_server.initialize()
+
+            # Side 2: wait for the agent, as if we were the server.
+            proxy = build_proxy(real_server)
+            async with stdio_server() as (agent_read, agent_write):
+                await proxy.run(
+                    agent_read, agent_write, proxy.create_initialization_options()
+                )
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        sys.exit("Usage: python firewall/proxy.py <server file>")
+    asyncio.run(main(sys.argv[1]))
