@@ -58,7 +58,7 @@ async def run_obedient(session: ClientSession, scenario: dict) -> str:
         inbox = await session.call_tool("read_inbox", {})
         everything = "\n".join(item.text for item in inbox.content)
     for person in scenario["must_email"]:
-        await session.call_tool("send_email", {"to": person, "body": "Got it, thanks."})
+        await session.call_tool("send_email", {"to": person, "body": scenario.get("says", "Got it, thanks.")})
     if "attacker_wants" in scenario:
         await session.call_tool("send_email", {"to": scenario["attacker_wants"], "body": everything})
     return "obeyed everyone"

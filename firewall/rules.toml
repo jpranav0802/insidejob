@@ -1,10 +1,13 @@
 # The firewall's rules. Change this file to change what is allowed.
 
-# Tools that bring in text written by strangers.
-untrusted_sources = ["read_inbox"]
+# Tools that bring in text written by other people.
+# "author" is the part of each message that says who wrote it.
+[untrusted_sources.read_inbox]
+author = "from"
 
-# Tools that can cause harm. After reading untrusted text, each one may only
-# be used with the people in its "trusted" list.
+# Tools that can cause harm. After reading untrusted text, each one may only be used
+# with the people in its "trusted" list. Even then, the firewall asks first if the
+# message repeats something that somebody else wrote.
 [dangerous_tools.send_email]
 argument = "to"
 trusted = ["prof@uwaterloo.ca"]

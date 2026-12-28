@@ -92,7 +92,7 @@ def build_proxy(real_server: ClientSession, approved: dict[str, str]) -> Server:
             return blocked(decision.reason)
 
         result = await real_server.call_tool(params.name, params.arguments)
-        policy.record(params.name)
+        policy.record(params.name, [item.text for item in result.content if item.type == "text"])
         return result
 
     return Server("firewall", on_list_tools=list_tools, on_call_tool=call_tool)
