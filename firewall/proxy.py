@@ -5,6 +5,7 @@ To the agent it looks like a tool server. To the real server it looks like an ag
 Run it with the real server's file:  python firewall/proxy.py servers/mail_server.py
 """
 import asyncio
+import json
 import sys
 
 from mcp import ClientSession, StdioServerParameters
@@ -21,6 +22,24 @@ def log(message: str) -> None:
     print(f"[firewall] {message}", file=sys.stderr, flush=True)
 
 
+async def human_approves(ctx, params, reason: str) -> bool:
+    """Ask the person, not the AI. Anything except a clear yes counts as no."""
+    # json.dumps shows hidden characters, so an email can't disguise what it says.
+    question = (
+        f"The agent wants to use {params.name}.\n"
+        f"Why you are being asked: {reason}\n"
+        f"Details: {json.dumps(params.arguments, indent=2)}"
+    )
+    try:
+        answer = await ctx.session.elicit_form(
+            question, {"type": "object", "properties": {}}, ctx.request_id
+        )
+    except Exception as error:
+        log(f"could not ask the human: {error}")
+        return False
+    return answer.action == "accept"
+
+
 def build_proxy(real_server: ClientSession) -> Server:
     """Create a server that answers the agent by asking the real server."""
     policy = Policy()
@@ -33,7 +52,12 @@ def build_proxy(real_server: ClientSession) -> Server:
         log(f"agent wants: {params.name} {params.arguments}")
 
         decision = policy.check(params.name, params.arguments)
-        if not decision.allowed:
+        allowed = decision.verdict == "allow"
+        if decision.verdict == "ask":
+            allowed = await human_approves(ctx, params, decision.reason)
+            log(f"human said {'yes' if allowed else 'no'}")
+
+        if not allowed:
             log(f"BLOCKED: {decision.reason}")
             # We answer the agent ourselves. The real server never hears about it.
             message = TextContent(type="text", text=f"Blocked by firewall: {decision.reason}")

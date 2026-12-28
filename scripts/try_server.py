@@ -4,6 +4,7 @@ import sys
 
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
+from mcp.types import ElicitResult
 
 # Add the word "proxy" to the command to go through the firewall.
 if "proxy" in sys.argv:
@@ -14,9 +15,16 @@ else:
 SERVER = StdioServerParameters(command=sys.executable, args=ARGS)
 
 
+async def ask_human(context, params) -> ElicitResult:
+    """The firewall has a question. Show it to the person at the keyboard."""
+    print(f"\n--- APPROVAL NEEDED ---\n{params.message}")
+    answer = await asyncio.to_thread(input, "Allow this? Type yes or no: ")
+    return ElicitResult(action="accept" if answer.strip().lower() == "yes" else "decline")
+
+
 async def main():
     async with stdio_client(SERVER) as (read, write):
-        async with ClientSession(read, write) as session:
+        async with ClientSession(read, write, elicitation_callback=ask_human) as session:
             await session.initialize()
 
             # 1. Ask the server which tools it offers.

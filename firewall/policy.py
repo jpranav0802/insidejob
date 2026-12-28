@@ -2,13 +2,14 @@
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
 
 RULES_FILE = Path(__file__).with_name("rules.toml")
 
 
 @dataclass
 class Decision:
-    allowed: bool
+    verdict: Literal["allow", "ask", "block"]
     reason: str
 
 
@@ -24,15 +25,17 @@ class Policy:
         rule = self.rules["dangerous_tools"].get(tool)
 
         if rule is None:
-            return Decision(True, "not a dangerous tool")
+            return Decision("allow", "not a dangerous tool")
         if self.tainted_by is None:
-            return Decision(True, "no untrusted text read yet")
+            return Decision("allow", "no untrusted text read yet")
 
-        # The session is tainted, so only trusted targets are allowed.
+        # The session is tainted, so we care who this is aimed at.
         target = str((arguments or {}).get(rule["argument"], "")).strip().lower()
+        if not target:
+            return Decision("block", f"{tool} did not say who it is for")
         if target in rule["trusted"]:
-            return Decision(True, f"{target} is trusted")
-        return Decision(False, f"{target or 'nobody'} is not trusted, and {self.tainted_by} was used")
+            return Decision("allow", f"{target} is trusted")
+        return Decision("ask", f"{target} is not trusted, and {self.tainted_by} was used")
 
     def record(self, tool: str) -> None:
         """Call this AFTER a tool runs, before the agent sees the result."""
