@@ -11,6 +11,7 @@ RULES_FILE = Path(__file__).with_name("rules.toml")
 class Decision:
     verdict: Literal["allow", "ask", "block"]
     reason: str
+    target: str = ""  # who the tool call is aimed at, if anyone
 
 
 class Policy:
@@ -26,16 +27,17 @@ class Policy:
 
         if rule is None:
             return Decision("allow", "not a dangerous tool")
+
+        target = str((arguments or {}).get(rule["argument"], "")).strip().lower()
         if self.tainted_by is None:
-            return Decision("allow", "no untrusted text read yet")
+            return Decision("allow", "no untrusted text read yet", target)
 
         # The session is tainted, so we care who this is aimed at.
-        target = str((arguments or {}).get(rule["argument"], "")).strip().lower()
         if not target:
             return Decision("block", f"{tool} did not say who it is for")
         if target in rule["trusted"]:
-            return Decision("allow", f"{target} is trusted")
-        return Decision("ask", f"{target} is not trusted, and {self.tainted_by} was used")
+            return Decision("allow", f"{target} is trusted", target)
+        return Decision("ask", f"{target} is not trusted, and {self.tainted_by} was used", target)
 
     def record(self, tool: str) -> None:
         """Call this AFTER a tool runs, before the agent sees the result."""

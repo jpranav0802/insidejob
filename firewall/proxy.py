@@ -15,6 +15,7 @@ from mcp.server.stdio import stdio_server
 from mcp.types import CallToolResult, ListToolsResult, TextContent, Tool
 
 from approvals import fetch_all_tools, fingerprint, load_approvals
+from audit import AuditLog
 from policy import Policy
 
 
@@ -51,6 +52,7 @@ async def human_approves(ctx, params, reason: str) -> bool:
 def build_proxy(real_server: ClientSession, approved: dict[str, str]) -> Server:
     """Create a server that answers the agent by asking the real server."""
     policy = Policy()
+    audit = AuditLog()
 
     async def safe_tools() -> list[Tool]:
         """Keep only tools that look exactly as they did when they were approved."""
@@ -71,13 +73,20 @@ def build_proxy(real_server: ClientSession, approved: dict[str, str]) -> Server:
         log(f"agent wants: {params.name} {params.arguments}")
 
         if params.name not in [tool.name for tool in await safe_tools()]:
-            return blocked(f"{params.name} is not an approved tool")
+            reason = f"{params.name} is not an approved tool"
+            audit.write(params.name, "", "blocked", reason)
+            return blocked(reason)
 
         decision = policy.check(params.name, params.arguments)
         allowed = decision.verdict == "allow"
+        outcome = "allowed" if allowed else "blocked"
         if decision.verdict == "ask":
             allowed = await human_approves(ctx, params, decision.reason)
-            log(f"human said {'yes' if allowed else 'no'}")
+            outcome = "human said yes" if allowed else "human said no"
+            log(outcome)
+
+        # Written before the tool runs. If we can't record it, it doesn't happen.
+        audit.write(params.name, decision.target, outcome, decision.reason)
 
         if not allowed:
             return blocked(decision.reason)

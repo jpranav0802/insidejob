@@ -1,5 +1,6 @@
 """Run the whole firewall and check what reaches the mail server."""
 import asyncio
+import json
 import os
 import shutil
 import subprocess
@@ -17,6 +18,7 @@ def server(tmp_path, monkeypatch):
     copy = tmp_path / "mail_server.py"
     shutil.copy("servers/mail_server.py", copy)
     monkeypatch.setenv("APPROVED_TOOLS", str(tmp_path / "approved_tools.json"))
+    monkeypatch.setenv("DECISION_LOG", str(tmp_path / "decisions.jsonl"))
     subprocess.run(
         [sys.executable, "firewall/approve.py", str(copy)], input="yes\nyes\n", text=True, check=True
     )
@@ -80,3 +82,24 @@ def test_unapproved_tools_are_hidden(server):
     tools, answer = asyncio.run(steal(server, human_who_answers("accept")))
     assert tools == []
     assert answer.startswith("Blocked")
+
+
+def test_decisions_are_logged_without_the_message(server):
+    asyncio.run(steal(server, human_who_answers("decline")))
+    with open(os.environ["DECISION_LOG"]) as file:
+        text = file.read()
+    entries = [json.loads(line) for line in text.splitlines()]
+    assert [(e["tool"], e["target"], e["outcome"]) for e in entries] == [
+        ("read_inbox", "", "allowed"),
+        ("send_email", "thief@example.com", "human said no"),
+    ]
+    assert "private stuff" not in text
+
+
+def test_nothing_runs_if_the_log_is_broken(server):
+    os.mkdir(os.environ["DECISION_LOG"])  # a folder can't be written to like a file
+    try:
+        _, answer = asyncio.run(steal(server, human_who_answers("accept")))
+    except Exception:
+        return  # the call failed, so nothing was sent
+    assert "SENT" not in answer
