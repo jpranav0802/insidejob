@@ -7,8 +7,10 @@ from mcp.client.stdio import stdio_client
 
 from shared import ask_human, server_command
 
-# Add the word "proxy" to the command to go through the firewall.
-SERVER = server_command(use_firewall="proxy" in sys.argv)
+# Add the word "proxy" to go through the firewall and answer its questions here.
+# Add "browser" instead to answer them in the dashboard.
+BROWSER = "browser" in sys.argv
+SERVER = server_command(use_firewall=BROWSER or "proxy" in sys.argv, browser=BROWSER)
 
 
 async def main():

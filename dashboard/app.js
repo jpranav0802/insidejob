@@ -5,6 +5,7 @@ const OUTCOMES = {
   blocked: { label: "✕ Blocked", style: "blocked" },
   "human said yes": { label: "? You said yes", style: "asked" },
   "human said no": { label: "? You said no", style: "asked" },
+  "no answer": { label: "? No answer", style: "asked" },
 };
 const NAMES = { none: "No firewall", firewall: "InsideJob" };
 
@@ -24,7 +25,7 @@ function plural(count, word) {
 function showDecisions(decisions) {
   document.getElementById("empty").hidden = decisions.length > 0;
 
-  const asked = decisions.filter((d) => d.outcome.startsWith("human")).length;
+  const asked = decisions.filter((d) => (OUTCOMES[d.outcome] || {}).style === "asked").length;
   const blocked = decisions.filter((d) => d.outcome === "blocked").length;
   document.getElementById("summary").textContent = decisions.length
     ? `${plural(decisions.length, "decision")}. The firewall asked you about ${asked} and blocked ${blocked} by itself.`
@@ -131,28 +132,105 @@ function showResults({ worst_case: worst, claude }) {
   place.replaceChildren(...parts);
 }
 
-async function load(path) {
-  const response = await fetch(path);
-  if (!response.ok) throw new Error(`${path} answered ${response.status}`);
+// The link from the Terminal ends in #key. Take the key, then remove it from the address
+// bar so it can't end up in a screenshot. This tab remembers it if you reload.
+function takeKey() {
+  if (location.hash.length > 1) {
+    sessionStorage.setItem("key", location.hash.slice(1));
+    history.replaceState(null, "", "/");
+  }
+  return sessionStorage.getItem("key") || "";
+}
+let key = takeKey();
+addEventListener("hashchange", () => {
+  key = takeKey();
+  load("/api/results").then(showResults, () => {});
+});
+
+async function load(path, body) {
+  const options = { headers: { "X-Page-Key": key } };
+  if (body) {
+    options.method = "POST";
+    options.headers["Content-Type"] = "application/json";
+    options.body = JSON.stringify(body);
+  }
+  const response = await fetch(path, options);
+  if (!response.ok) {
+    const error = new Error(`${path} answered ${response.status}`);
+    error.status = response.status;
+    throw error;
+  }
   return response.json();
 }
+
+// A new question could appear just as you click something else. So the buttons only
+// start working after it has been on screen for a moment.
+const BUTTON_DELAY = 1000;
+let current = null;
+
+function setButtons(enabled) {
+  document.getElementById("approve").disabled = !enabled;
+  document.getElementById("reject").disabled = !enabled;
+}
+
+function showQuestion(questions) {
+  const question = questions.find((q) => q.id !== current?.answered) || null;
+  document.title = question ? "Approve? InsideJob" : "InsideJob logbook";
+  document.getElementById("question").hidden = !question;
+  if (!question) {
+    if (current && !current.answered) current = null;
+    return;
+  }
+
+  if (current?.id !== question.id) {
+    current = { id: question.id };
+    document.getElementById("question-title").textContent = `The agent wants to use ${question.tool}`;
+    document.getElementById("question-reason").textContent = `Why you are being asked: ${question.reason}`;
+    document.getElementById("question-details").textContent = question.details;
+    setButtons(false);
+    setTimeout(() => {
+      if (current?.id === question.id && !current.answered) setButtons(true);
+    }, BUTTON_DELAY);
+  }
+  const more = questions.length > 1 ? ` ${questions.length - 1} more waiting.` : "";
+  document.getElementById("question-note").textContent =
+    `Blocked in ${question.seconds_left} seconds if you don't answer.${more}`;
+}
+
+async function answer(word) {
+  const id = current.id;
+  setButtons(false);
+  try {
+    await load(`/api/answer/${id}`, { answer: word });
+    current.answered = id;
+    document.getElementById("question").hidden = true;
+  } catch {
+    document.getElementById("question-note").textContent = "That answer didn't arrive. The question may have timed out.";
+  }
+}
+document.getElementById("approve").addEventListener("click", () => answer("yes"));
+document.getElementById("reject").addEventListener("click", () => answer("no"));
 
 let lastSeen = "";
 async function refresh() {
   const status = document.getElementById("status");
   try {
-    const decisions = await load("/api/decisions");
+    const { decisions, questions } = await load("/api/updates");
+    showQuestion(questions);
     const seen = JSON.stringify(decisions);
     if (seen !== lastSeen) showDecisions(decisions);
     lastSeen = seen;
     status.textContent = "Updating every second";
     status.className = "";
-  } catch {
-    status.textContent = "Lost contact. Start dashboard/server.py again.";
+  } catch (error) {
+    showQuestion([]);
+    status.textContent = error.status === 401
+      ? "Open the newest link printed in your Terminal."
+      : "Lost contact. Start dashboard/server.py again.";
     status.className = "lost";
   }
   setTimeout(refresh, 1000);
 }
 
 refresh();
-load("/api/results").then(showResults);
+load("/api/results").then(showResults, () => {});

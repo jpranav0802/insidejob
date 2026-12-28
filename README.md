@@ -60,6 +60,15 @@ flowchart LR
 
 The question goes to the person, not to the AI, so a fooled agent can't approve its own request. If the person can't be asked, or the log can't be written, the call doesn't go through.
 
+### Protecting the Approve button
+
+A button that can approve a risky action is a target too, so the [dashboard](dashboard/server.py) has its own protection:
+
+- **A secret link.** Each start makes a new key, shown only in your Terminal. Without it, another website, or an agent that can open web pages, can't read the page or press the button.
+- **Asking isn't answering.** The firewall has a different key, which can ask a question but can't answer one.
+- **No answer means no.** A question is blocked after two minutes, or if the dashboard isn't running.
+- **A short pause.** The buttons start working one second after a question appears, so a badly timed click can't approve it.
+
 ## Try it
 
 You need [uv](https://docs.astral.sh/uv/). No API key is needed for these:
@@ -79,13 +88,17 @@ uv run python scripts/benchmark.py --agent obedient
 uv run pytest -q
 ```
 
-To see the firewall's decisions in your browser, start the dashboard and open http://127.0.0.1:8000:
+To see the decisions in your browser and answer with buttons, start the dashboard and open the link it prints:
 
 ```bash
 uv run python dashboard/server.py
 ```
 
-It updates by itself while the firewall runs. Only your own computer can open it.
+Then, in a second Terminal window:
+
+```bash
+uv run python scripts/try_server.py browser
+```
 
 To use the real Claude agent, copy `.env.example` to `.env`, add an Anthropic API key, and run:
 
@@ -101,6 +114,7 @@ No real email is ever sent. The mail server is fake.
 - **Harmful messages to trusted people.** It doesn't judge whether a message is false or rude.
 - **Dishonest tool servers.** Fingerprints cover what a tool *says* it does, not what its code does.
 - **Forged senders.** It believes the "from" line of an email.
+- **A program already running as you.** An agent that can run any command on your computer could go around the firewall or fake the dashboard.
 - **A person who clicks yes without reading.** Approval only helps if someone checks.
 
 ## Limits of the tests
@@ -118,6 +132,6 @@ Every run is saved in [`results/`](results), and the attacks are in [`redteam/sc
 | `firewall/` | The firewall. Its settings are in `rules.toml` |
 | `servers/` | The fake mail server |
 | `scripts/` | The Claude agent, the benchmark and the log viewer |
-| `dashboard/` | The web page that shows the firewall's decisions |
+| `dashboard/` | The web page that shows decisions and asks for approval |
 | `redteam/` | The attacks and normal tasks |
 | `tests/` | Automatic tests |

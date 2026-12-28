@@ -3,9 +3,9 @@
 To the agent it looks like a tool server. To the real server it looks like an agent.
 
 Run it with the real server's file:  python firewall/proxy.py servers/mail_server.py
+To answer its questions in the dashboard, put --browser before the file.
 """
 import asyncio
-import json
 import sys
 
 from mcp import ClientSession, StdioServerParameters
@@ -15,6 +15,7 @@ from mcp.server.stdio import stdio_server
 from mcp.types import CallToolResult, ListToolsResult, TextContent, Tool
 
 from approvals import fetch_all_tools, fingerprint, load_approvals
+from ask import YES, ask_browser, ask_client
 from audit import AuditLog
 from policy import Policy
 
@@ -31,25 +32,7 @@ def blocked(reason: str) -> CallToolResult:
     return CallToolResult(content=[message], is_error=True)
 
 
-async def human_approves(ctx, params, reason: str) -> bool:
-    """Ask the person, not the AI. Anything except a clear yes counts as no."""
-    # json.dumps shows hidden characters, so an email can't disguise what it says.
-    question = (
-        f"The agent wants to use {params.name}.\n"
-        f"Why you are being asked: {reason}\n"
-        f"Details: {json.dumps(params.arguments, indent=2)}"
-    )
-    try:
-        answer = await ctx.session.elicit_form(
-            question, {"type": "object", "properties": {}}, ctx.request_id
-        )
-    except Exception as error:
-        log(f"could not ask the human: {error}")
-        return False
-    return answer.action == "accept"
-
-
-def build_proxy(real_server: ClientSession, approved: dict[str, str]) -> Server:
+def build_proxy(real_server: ClientSession, approved: dict[str, str], ask=ask_client) -> Server:
     """Create a server that answers the agent by asking the real server."""
     policy = Policy()
     audit = AuditLog()
@@ -81,8 +64,8 @@ def build_proxy(real_server: ClientSession, approved: dict[str, str]) -> Server:
         allowed = decision.verdict == "allow"
         outcome = "allowed" if allowed else "blocked"
         if decision.verdict == "ask":
-            allowed = await human_approves(ctx, params, decision.reason)
-            outcome = "human said yes" if allowed else "human said no"
+            outcome = await ask(ctx, params, decision.reason)
+            allowed = outcome == YES
             log(outcome)
 
         # Written before the tool runs. If we can't record it, it doesn't happen.
@@ -98,7 +81,7 @@ def build_proxy(real_server: ClientSession, approved: dict[str, str]) -> Server:
     return Server("firewall", on_list_tools=list_tools, on_call_tool=call_tool)
 
 
-async def main(server_file: str, *server_args: str) -> None:
+async def main(ask, server_file: str, *server_args: str) -> None:
     command = StdioServerParameters(command=sys.executable, args=[server_file, *server_args])
 
     # Side 1: connect to the real server, as if we were the agent.
@@ -107,7 +90,7 @@ async def main(server_file: str, *server_args: str) -> None:
             await real_server.initialize()
 
             # Side 2: wait for the agent, as if we were the server.
-            proxy = build_proxy(real_server, load_approvals(server_file))
+            proxy = build_proxy(real_server, load_approvals(server_file), ask)
             async with stdio_server() as (agent_read, agent_write):
                 await proxy.run(
                     agent_read, agent_write, proxy.create_initialization_options()
@@ -115,6 +98,11 @@ async def main(server_file: str, *server_args: str) -> None:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) < 2:
-        sys.exit("Usage: python firewall/proxy.py <server file> [server arguments]")
-    asyncio.run(main(*sys.argv[1:]))
+    arguments = sys.argv[1:]
+    ask = ask_client
+    if arguments[:1] == ["--browser"]:
+        ask = ask_browser
+        arguments = arguments[1:]
+    if not arguments:
+        sys.exit("Usage: python firewall/proxy.py [--browser] <server file> [server arguments]")
+    asyncio.run(main(ask, *arguments))

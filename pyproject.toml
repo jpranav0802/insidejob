@@ -5,13 +5,14 @@ description = "Red-team testbed and firewall for AI agents"
 requires-python = ">=3.12"
 dependencies = [
     "anthropic>=2.25.0",
+    "httpx2>=2.18",
     "mcp[cli]>=2.4,<3",
     "starlette>=1.11",
     "uvicorn>=0.58",
 ]
 
 [tool.pytest.ini_options]
-pythonpath = ["firewall", "scripts", "dashboard"]
+pythonpath = ["firewall", "scripts", "dashboard", "tests"]
 
 [dependency-groups]
 dev = [

@@ -25,6 +25,18 @@ h3 { margin: 0 0 0.75rem; font-size: 1rem; font-weight: 600; }
 
 main { display: grid; grid-template-columns: minmax(0, 1fr) 21rem; gap: 3rem; align-items: start; max-width: 80rem; margin: 0 auto; }
 
+/* No scrolling inside the box: if text is long, you have to pass all of it to reach the buttons. */
+#question { max-width: 80rem; margin: 0 auto 2.5rem; padding: 1.5rem 2rem; background: var(--page); border-left: 6px solid var(--asked); }
+#question[hidden] { display: none; }
+#question h2 { overflow-wrap: anywhere; }
+#question-reason { margin: 0.25rem 0 1rem; }
+#question pre { margin: 0 0 1.25rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
+.buttons p { margin: 0; color: var(--soft); font-variant-numeric: tabular-nums; }
+button { min-width: 7rem; padding: 0.6rem 1.25rem; border: 2px solid var(--ink); border-radius: 4px; background: var(--ink); color: var(--page); font: inherit; font-weight: 600; cursor: pointer; }
+#approve { background: transparent; color: var(--ink); }
+button:disabled { opacity: 0.45; cursor: default; }
+
 /* The logbook is a ruled page with a margin line, like the visitor book at a front desk. */
 .logbook { background: var(--page); padding: 1.75rem 0 1rem; border-top: 6px solid var(--ink); }
 .logbook > h2, #summary, #empty { padding: 0 2rem; }
@@ -46,7 +58,7 @@ aside h2 { margin-bottom: 0.25rem; }
 aside p { margin: 0 0 1.5rem; color: var(--soft); }
 .chart { margin: 0 0 2rem; }
 .row { display: grid; grid-template-columns: 6.75rem 1fr 3.5rem; align-items: center; gap: 0 0.6rem; padding: 0.35rem 0; position: relative; }
-.row:focus-visible, summary:focus-visible { outline: 2px solid var(--ours); outline-offset: 2px; }
+.row:focus-visible, summary:focus-visible, button:focus-visible { outline: 2px solid var(--ours); outline-offset: 2px; }
 .track { height: 14px; border-left: 1px solid var(--soft); }
 .fill { height: 100%; background: var(--bar); border-radius: 0 4px 4px 0; }
 .row.ours .fill { background: var(--ours); }

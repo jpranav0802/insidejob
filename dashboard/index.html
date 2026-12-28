@@ -14,6 +14,17 @@
     <p id="status" role="status">Connecting…</p>
   </header>
 
+  <section id="question" aria-labelledby="question-title" hidden>
+    <h2 id="question-title"></h2>
+    <p id="question-reason"></p>
+    <pre id="question-details"></pre>
+    <div class="buttons">
+      <button id="reject" type="button">Reject</button>
+      <button id="approve" type="button">Approve</button>
+      <p id="question-note" role="status"></p>
+    </div>
+  </section>
+
   <main>
     <section class="logbook" aria-labelledby="log-title">
       <h2 id="log-title">Logbook</h2>
@@ -21,7 +32,7 @@
       <div id="log"></div>
       <div id="empty" hidden>
         <p>No decisions yet. Run this in another Terminal window:</p>
-        <pre>uv run python scripts/try_server.py proxy</pre>
+        <pre>uv run python scripts/try_server.py browser</pre>
       </div>
     </section>
 

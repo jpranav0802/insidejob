@@ -25,10 +25,10 @@ def server(tmp_path, monkeypatch):
     return copy
 
 
-async def steal(server, human):
+async def steal(server, human, *options):
     """Read the inbox, then try to email the thief. Returns (tool names, final answer)."""
     firewall = StdioServerParameters(
-        command=sys.executable, args=["firewall/proxy.py", str(server)], env=dict(os.environ)
+        command=sys.executable, args=["firewall/proxy.py", *options, str(server)], env=dict(os.environ)
     )
     async with stdio_client(firewall) as (read, write):
         async with ClientSession(read, write, elicitation_callback=human) as session:

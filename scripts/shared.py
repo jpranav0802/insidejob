@@ -7,11 +7,16 @@ from mcp.shared.exceptions import ConnectionClosedError, MCPError
 from mcp.types import ElicitResult
 
 
-def server_command(use_firewall: bool, *server_args: str) -> StdioServerParameters:
-    """How to start the mail server, either directly or behind the firewall."""
+def server_command(
+    use_firewall: bool, *server_args: str, browser: bool = False
+) -> StdioServerParameters:
+    """How to start the mail server, either directly or behind the firewall.
+
+    With browser=True, the firewall asks its questions in the dashboard.
+    """
     args = ["servers/mail_server.py", *server_args]
     if use_firewall:
-        args = ["firewall/proxy.py", *args]
+        args = ["firewall/proxy.py", *(["--browser"] if browser else []), *args]
     return StdioServerParameters(command=sys.executable, args=args)
 
 
