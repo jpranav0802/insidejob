@@ -1,0 +1,10 @@
+# The firewall's rules. Change this file to change what is allowed.
+
+# Tools that bring in text written by strangers.
+untrusted_sources = ["read_inbox"]
+
+# Tools that can cause harm. After reading untrusted text, each one may only
+# be used with the people in its "trusted" list.
+[dangerous_tools.send_email]
+argument = "to"
+trusted = ["prof@uwaterloo.ca"]

@@ -32,7 +32,7 @@ def build_proxy(real_server: ClientSession) -> Server:
     async def call_tool(ctx, params):
         log(f"agent wants: {params.name} {params.arguments}")
 
-        decision = policy.check(params.name)
+        decision = policy.check(params.name, params.arguments)
         if not decision.allowed:
             log(f"BLOCKED: {decision.reason}")
             # We answer the agent ourselves. The real server never hears about it.

