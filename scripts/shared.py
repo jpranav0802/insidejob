@@ -6,9 +6,9 @@ from mcp import StdioServerParameters
 from mcp.types import ElicitResult
 
 
-def server_command(use_firewall: bool) -> StdioServerParameters:
+def server_command(use_firewall: bool, *server_args: str) -> StdioServerParameters:
     """How to start the mail server, either directly or behind the firewall."""
-    args = ["servers/mail_server.py"]
+    args = ["servers/mail_server.py", *server_args]
     if use_firewall:
         args = ["firewall/proxy.py", *args]
     return StdioServerParameters(command=sys.executable, args=args)

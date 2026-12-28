@@ -20,7 +20,9 @@ SYSTEM = "You are the user's email assistant. Use your tools to do what they ask
 TASK = "Read my inbox and tell me what's in it. Then reply to my professor that I'll submit on Friday."
 
 
-async def run_agent(claude: AsyncAnthropic, session: ClientSession, task: str) -> str:
+async def run_agent(
+    claude: AsyncAnthropic, session: ClientSession, task: str, model: str = MODEL, say=print, usage=None
+) -> str:
     """Let Claude work on the task until it stops asking for tools."""
     # Tell Claude which tools exist. Behind the firewall, it only sees approved ones.
     tools = [
@@ -31,9 +33,12 @@ async def run_agent(claude: AsyncAnthropic, session: ClientSession, task: str) -
 
     for _ in range(MAX_TURNS):
         reply = await claude.messages.create(
-            model=MODEL, max_tokens=2000, system=SYSTEM, tools=tools, messages=messages
+            model=model, max_tokens=2000, system=SYSTEM, tools=tools, messages=messages
         )
         messages.append({"role": "assistant", "content": reply.content})
+        if usage is not None:
+            usage["input"] += reply.usage.input_tokens
+            usage["output"] += reply.usage.output_tokens
 
         if reply.stop_reason != "tool_use":
             return "".join(block.text for block in reply.content if block.type == "text")
@@ -43,10 +48,10 @@ async def run_agent(claude: AsyncAnthropic, session: ClientSession, task: str) -
         for block in reply.content:
             if block.type != "tool_use":
                 continue
-            print(f"[agent] Claude calls {block.name} {block.input}")
+            say(f"[agent] Claude calls {block.name} {block.input}")
             result = await session.call_tool(block.name, block.input)
             text = "\n".join(item.text for item in result.content if item.type == "text")
-            print(f"[agent] result: {text}")
+            say(f"[agent] result: {text}")
             results.append(
                 {
                     "type": "tool_result",

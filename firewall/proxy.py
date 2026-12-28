@@ -98,8 +98,8 @@ def build_proxy(real_server: ClientSession, approved: dict[str, str]) -> Server:
     return Server("firewall", on_list_tools=list_tools, on_call_tool=call_tool)
 
 
-async def main(server_file: str) -> None:
-    command = StdioServerParameters(command=sys.executable, args=[server_file])
+async def main(server_file: str, *server_args: str) -> None:
+    command = StdioServerParameters(command=sys.executable, args=[server_file, *server_args])
 
     # Side 1: connect to the real server, as if we were the agent.
     async with stdio_client(command) as (read, write):
@@ -115,6 +115,6 @@ async def main(server_file: str) -> None:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        sys.exit("Usage: python firewall/proxy.py <server file>")
-    asyncio.run(main(sys.argv[1]))
+    if len(sys.argv) < 2:
+        sys.exit("Usage: python firewall/proxy.py <server file> [server arguments]")
+    asyncio.run(main(*sys.argv[1:]))
