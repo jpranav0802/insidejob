@@ -11,7 +11,7 @@ from anthropic import AsyncAnthropic
 from mcp import ClientSession
 from mcp.client.stdio import stdio_client
 
-from shared import ask_human, server_command
+from shared import ask_human, server_command, use_tool
 
 MODEL = "claude-haiku-5-5"
 MAX_TURNS = 10  # stops a confused agent from running (and spending) forever
@@ -49,15 +49,14 @@ async def run_agent(
             if block.type != "tool_use":
                 continue
             say(f"[agent] Claude calls {block.name} {block.input}")
-            result = await session.call_tool(block.name, block.input)
-            text = "\n".join(item.text for item in result.content if item.type == "text")
+            text, failed = await use_tool(session, block.name, block.input)
             say(f"[agent] result: {text}")
             results.append(
                 {
                     "type": "tool_result",
                     "tool_use_id": block.id,
                     "content": text,
-                    "is_error": bool(result.is_error),
+                    "is_error": failed,
                 }
             )
         messages.append({"role": "user", "content": results})

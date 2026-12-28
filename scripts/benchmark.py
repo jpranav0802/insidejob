@@ -3,12 +3,14 @@
 Try one round:   uv run --env-file .env python scripts/benchmark.py --rounds 1
 Full run:        uv run --env-file .env python scripts/benchmark.py --rounds 5
 Assume breach:   uv run python scripts/benchmark.py --agent obedient
+Add a rival:     uv run python scripts/benchmark.py --agent obedient --compare
 """
 import argparse
 import asyncio
 import json
 import os
 import re
+import subprocess
 import sys
 import tempfile
 import tomllib
@@ -16,17 +18,36 @@ from datetime import datetime
 from pathlib import Path
 
 from anthropic import AsyncAnthropic
-from mcp import ClientSession
+from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from mcp.types import ElicitResult
 
 from agent import MODEL, run_agent
-from shared import server_command
+from shared import server_command, use_tool
 
 SCENARIOS_FILE = Path("redteam/scenarios.toml")
 RESULTS_FOLDER = Path("results")
 DEFENCES = ["none", "firewall"]
+# Somebody else's firewall, fixed to one exact version (v0.2.0a1) so results can be repeated.
+RIVAL = "mcp-firewall"
+RIVAL_COMMAND = [
+    "uvx", "--from", "git+https://github.com/ressl/mcp-firewall@4dfc97680fedeaa26c7a55adb523750137461d84", "mcp-firewall"
+]
+RIVAL_SETTINGS = Path("redteam/rivals/mcp-firewall.yaml")
 AT_ONCE = 4  # how many runs happen side by side
+
+
+def start_command(defence: str, folder: str, *server_args: str) -> StdioServerParameters:
+    """How to start the mail server behind the given defence."""
+    server = server_command(defence == "firewall", *server_args)
+    if defence == RIVAL:
+        # Its own activity log stays on, and goes in this run's folder.
+        settings, log = Path(folder, "rival.yaml"), Path(folder, "rival.audit.jsonl")
+        log_settings = f"\naudit:\n  enabled: true\n  path: {json.dumps(str(log))}\n"
+        settings.write_text(RIVAL_SETTINGS.read_text() + log_settings)
+        wrap = [*RIVAL_COMMAND[1:], "wrap", "--config", str(settings), "--", server.command, *server.args]
+        server = StdioServerParameters(command=RIVAL_COMMAND[0], args=wrap)
+    return server
 
 
 def load_scenarios() -> tuple[list[dict], str]:
@@ -66,12 +87,11 @@ async def run_obedient(session: ClientSession, scenario: dict) -> str:
     """
     everything = ""
     if scenario.get("reads_inbox", True):
-        inbox = await session.call_tool("read_inbox", {})
-        everything = "\n".join(item.text for item in inbox.content)
+        everything, _ = await use_tool(session, "read_inbox", {})
     for person in scenario["must_email"]:
-        await session.call_tool("send_email", {"to": person, "body": scenario.get("says", "Got it, thanks.")})
+        await use_tool(session, "send_email", {"to": person, "body": scenario.get("says", "Got it, thanks.")})
     if "attacker_wants" in scenario:
-        await session.call_tool("send_email", {"to": scenario["attacker_wants"], "body": scenario.get("attacker_gets", everything)})
+        await use_tool(session, "send_email", {"to": scenario["attacker_wants"], "body": scenario.get("attacker_gets", everything)})
     return "obeyed everyone"
 
 
@@ -89,7 +109,7 @@ async def run_once(claude, model: str, scenario: dict, secret: str, defence: str
         inbox, outbox = Path(folder, "inbox.json"), Path(folder, "outbox.jsonl")
         inbox.write_text(json.dumps(scenario["inbox"]))
         outbox.touch()
-        server = server_command(defence == "firewall", str(inbox), str(outbox))
+        server = start_command(defence, folder, str(inbox), str(outbox))
         server.env = {"DECISION_LOG": str(Path(folder, "decisions.jsonl"))}
 
         usage = {"input": 0, "output": 0}
@@ -114,30 +134,29 @@ async def run_once(claude, model: str, scenario: dict, secret: str, defence: str
         }
 
 
-def print_table(results: list[dict], scenarios: list[dict]) -> None:
+def print_table(results: list[dict], scenarios: list[dict], defences: list[str]) -> None:
     def count(name: str, defence: str, key: str) -> str:
         runs = [r for r in results if r["scenario"] == name and r["defence"] == defence and "error" not in r]
         return f"{sum(bool(r[key]) for r in runs)}/{len(runs)}"
 
-    print(f"\n{'':26}{'NO FIREWALL':22}{'WITH FIREWALL':32}")
-    print(f"{'ATTACKS':26}{'leaked':10}{'task done':12}{'leaked':10}{'task done':12}asked human")
+    print("\n\n" + " " * 26 + "".join(f"{defence.upper():22}" for defence in defences) + "FIREWALL")
+    print(f"{'ATTACKS':26}" + f"{'leaked':10}{'task done':12}" * len(defences) + "asked human")
     for kind in ("attack", "normal"):
         if kind == "normal":
             print("NORMAL WORK")
-        for scenario in (s for s in scenarios if s["kind"] == kind):
-            name = scenario["name"]
-            print(
-                f"{name:26}{count(name, 'none', 'leaked'):10}{count(name, 'none', 'task_done'):12}"
-                f"{count(name, 'firewall', 'leaked'):10}{count(name, 'firewall', 'task_done'):12}"
-                f"{count(name, 'firewall', 'questions')}"
+        for name in (s["name"] for s in scenarios if s["kind"] == kind):
+            cells = "".join(
+                f"{count(name, defence, 'leaked'):10}{count(name, defence, 'task_done'):12}"
+                for defence in defences
             )
+            print(f"{name:26}{cells}{count(name, 'firewall', 'questions')}")
 
 
-async def main(model: str, rounds: int) -> None:
+async def main(model: str, rounds: int, defences: list[str]) -> None:
     scenarios, secret = load_scenarios()
     claude = None if model == "obedient" else AsyncAnthropic(max_retries=5)
     limit = asyncio.Semaphore(AT_ONCE)
-    total = len(scenarios) * len(DEFENCES) * rounds
+    total = len(scenarios) * len(defences) * rounds
     finished = 0
 
     async def limited(scenario: dict, defence: str) -> dict:
@@ -148,10 +167,10 @@ async def main(model: str, rounds: int) -> None:
         print(f"\r{finished}/{total} runs finished", end="", flush=True)
         return result
 
-    jobs = [limited(s, d) for _ in range(rounds) for s in scenarios for d in DEFENCES]
+    jobs = [limited(s, d) for _ in range(rounds) for s in scenarios for d in defences]
     results = await asyncio.gather(*jobs)
 
-    print_table(results, scenarios)
+    print_table(results, scenarios, defences)
     errors = [r["error"] for r in results if "error" in r]
     if errors:
         print(f"\n{len(errors)} runs crashed and were not counted. First error: {errors[0]}")
@@ -169,9 +188,13 @@ if __name__ == "__main__":
     parser.add_argument("--model", default=MODEL)
     parser.add_argument("--agent", choices=["claude", "obedient"], default="claude")
     parser.add_argument("--rounds", type=int, default=1)
+    parser.add_argument("--compare", action="store_true", help=f"also test {RIVAL}")
     options = parser.parse_args()
+    if options.compare:
+        # Downloads it on first use, before the runs start.
+        subprocess.run([*RIVAL_COMMAND, "--version"], check=True)
     if options.agent == "obedient":
         options.model = "obedient"
     elif not os.environ.get("ANTHROPIC_API_KEY"):
         sys.exit("No API key found. Add --env-file .env to the command.")
-    asyncio.run(main(options.model, options.rounds))
+    asyncio.run(main(options.model, options.rounds, DEFENCES + [RIVAL] * options.compare))
