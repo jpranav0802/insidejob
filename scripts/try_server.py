@@ -2,24 +2,13 @@
 import asyncio
 import sys
 
-from mcp import ClientSession, StdioServerParameters
+from mcp import ClientSession
 from mcp.client.stdio import stdio_client
-from mcp.types import ElicitResult
+
+from shared import ask_human, server_command
 
 # Add the word "proxy" to the command to go through the firewall.
-if "proxy" in sys.argv:
-    ARGS = ["firewall/proxy.py", "servers/mail_server.py"]
-else:
-    ARGS = ["servers/mail_server.py"]
-
-SERVER = StdioServerParameters(command=sys.executable, args=ARGS)
-
-
-async def ask_human(context, params) -> ElicitResult:
-    """The firewall has a question. Show it to the person at the keyboard."""
-    print(f"\n--- APPROVAL NEEDED ---\n{params.message}")
-    answer = await asyncio.to_thread(input, "Allow this? Type yes or no: ")
-    return ElicitResult(action="accept" if answer.strip().lower() == "yes" else "decline")
+SERVER = server_command(use_firewall="proxy" in sys.argv)
 
 
 async def main():
