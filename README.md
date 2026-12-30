@@ -12,7 +12,7 @@ InsideJob sits between an agent and its tools, checks every tool call, and stops
 
 ## Why I built this
 
-I worked on cybersecurity systems during an internship, and later learned to build AI agents. That left me with a question: what happens when an agent reads something an attacker wrote?
+I interned at a cybersecurity firm, where I worked with AI models, and later learned to build AI agents. That left me with a question: what happens when an agent reads something an attacker wrote?
 
 I didn't want to guess, so I built both sides: attacks that try to steal a private code, and a firewall that tries to stop them. Then I measured what got through, including the attack that still does.
 
